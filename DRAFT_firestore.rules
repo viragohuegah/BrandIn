@@ -1,0 +1,135 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- User Profile Rules ---
+    function isValidUser(data) {
+      return data.uid == request.auth.uid &&
+             data.email is string && data.email.size() <= 200 &&
+             (data.get('displayName', null) == null || (data.displayName is string && data.displayName.size() <= 200)) &&
+             (data.get('photoURL', null) == null || (data.photoURL is string && data.photoURL.size() <= 1000));
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isValidUser(incoming());
+    }
+
+    // --- Shop Rules ---
+    function isValidShop(data) {
+      return data.keys().hasAll(['name', 'category', 'whatsapp', 'ownerId', 'createdAt', 'updatedAt']) &&
+             data.name is string && data.name.size() <= 100 &&
+             data.category is string && data.category.size() <= 100 &&
+             data.whatsapp is string && data.whatsapp.size() <= 30 &&
+             data.ownerId == request.auth.uid &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp &&
+             (data.get('description', null) == null || (data.description is string && data.description.size() <= 1000)) &&
+             (data.get('instagram', null) == null || (data.instagram is string && data.instagram.size() <= 100)) &&
+             (data.get('tiktok', null) == null || (data.tiktok is string && data.tiktok.size() <= 100)) &&
+             (data.get('logoUrl', null) == null || (data.logoUrl is string && data.logoUrl.size() <= 1000));
+    }
+
+    match /shops/{shopId} {
+      allow get: if isSignedIn(); // Shops can be public for previews
+      allow list: if isSignedIn(); // User can see shops, but list must check ownerId
+      allow create: if isSignedIn() && isValidId(shopId) && isValidShop(incoming()) && incoming().createdAt == request.time;
+      allow update: if isOwner(existing().ownerId) && 
+                      isValidShop(incoming()) && 
+                      incoming().ownerId == existing().ownerId &&
+                      incoming().createdAt == existing().createdAt &&
+                      incoming().updatedAt == request.time &&
+                      (
+                        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'description', 'instagram', 'tiktok', 'whatsapp', 'logoUrl', 'updatedAt'])
+                      );
+      allow delete: if isOwner(existing().ownerId);
+    }
+
+    // --- Product Rules ---
+    function isValidProduct(data) {
+      return data.keys().hasAll(['shopId', 'name', 'price', 'createdAt', 'updatedAt']) &&
+             data.shopId is string && data.shopId.size() <= 128 &&
+             data.name is string && data.name.size() <= 200 &&
+             data.price is number && data.price >= 0 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp &&
+             (data.get('description', null) == null || (data.description is string && data.description.size() <= 2000)) &&
+             (data.get('imageUrl', null) == null || (data.imageUrl is string && data.imageUrl.size() <= 1000)) &&
+             (data.get('tags', null) == null || (data.tags is list && data.tags.size() <= 20));
+    }
+
+    match /shops/{shopId}/products/{productId} {
+      function isShopOwner() {
+        return get(/databases/$(database)/documents/shops/$(shopId)).data.ownerId == request.auth.uid;
+      }
+
+      allow read: if isSignedIn(); // Products public for previews
+      allow write: if isSignedIn() && isShopOwner();
+      
+      allow create: if isValidProduct(incoming()) && 
+                      incoming().shopId == shopId &&
+                      incoming().createdAt == request.time;
+                      
+      allow update: if isValidProduct(incoming()) &&
+                      incoming().shopId == existing().shopId &&
+                      incoming().createdAt == existing().createdAt &&
+                      incoming().updatedAt == request.time &&
+                      incoming().diff(existing()).affectedKeys().hasOnly(['name', 'price', 'description', 'imageUrl', 'tags', 'updatedAt']);
+    }
+
+    // --- Catalog Rules ---
+    function isValidCatalog(data) {
+      return data.keys().hasAll(['shopId', 'name', 'sections', 'createdAt', 'updatedAt']) &&
+             data.shopId is string && data.shopId.size() <= 128 &&
+             data.name is string && data.name.size() <= 200 &&
+             data.sections is list && data.sections.size() <= 50 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    match /shops/{shopId}/catalogs/{catalogId} {
+      function isShopOwner() {
+        return get(/databases/$(database)/documents/shops/$(shopId)).data.ownerId == request.auth.uid;
+      }
+
+      allow read: if isSignedIn(); // Catalogs public for sharing/previews
+      allow write: if isSignedIn() && isShopOwner();
+
+      allow create: if isValidCatalog(incoming()) && 
+                      incoming().shopId == shopId &&
+                      incoming().createdAt == request.time;
+
+      allow update: if isValidCatalog(incoming()) &&
+                      incoming().shopId == existing().shopId &&
+                      incoming().createdAt == existing().createdAt &&
+                      incoming().updatedAt == request.time &&
+                      incoming().diff(existing()).affectedKeys().hasOnly(['name', 'sections', 'updatedAt']);
+    }
+  }
+}

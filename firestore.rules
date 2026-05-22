@@ -1,0 +1,126 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Connection Test Rule ---
+    match /test/connection {
+      allow read: if true;
+    }
+
+    // --- User Profile Rules ---
+    function isValidUser(data) {
+      return data.uid == request.auth.uid &&
+             data.email is string && data.email.size() <= 500 &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 500)) &&
+             (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 2000000));
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isValidUser(incoming());
+    }
+
+    // --- Shop Rules ---
+    function isValidShop(data) {
+      return data.keys().hasAll(['name', 'category', 'whatsapp', 'ownerId', 'country', 'createdAt', 'updatedAt']) &&
+             data.name is string && data.name.size() <= 500 &&
+             data.category is string && data.category.size() <= 500 &&
+             data.whatsapp is string && data.whatsapp.size() <= 100 &&
+             data.country is string && data.country.size() <= 500 &&
+             data.ownerId == request.auth.uid &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp &&
+             (data.get('description', null) == null || (data.description is string && data.description.size() <= 10000)) &&
+             (data.get('logoUrl', null) == null || (data.logoUrl is string && data.logoUrl.size() <= 2000000)) &&
+             (data.get('instagram', null) == null || (data.instagram is string && data.instagram.size() <= 200)) &&
+             (data.get('tiktok', null) == null || (data.tiktok is string && data.tiktok.size() <= 200)) &&
+             (data.get('website', null) == null || (data.website is string && data.website.size() <= 500)) &&
+             (data.get('onlineStore', null) == null || (data.onlineStore is string && data.onlineStore.size() <= 500)) &&
+             (data.get('address', null) == null || (data.address is string && data.address.size() <= 1000));
+    }
+
+    match /shops/{shopId} {
+      allow read: if true; 
+      allow create: if isSignedIn() && isValidShop(incoming()) && incoming().createdAt == request.time;
+      allow update: if isOwner(existing().ownerId) && 
+                      isValidShop(incoming()) && 
+                      incoming().ownerId == existing().ownerId &&
+                      incoming().createdAt == existing().createdAt &&
+                      incoming().updatedAt == request.time;
+      allow delete: if isOwner(existing().ownerId);
+
+      // Explicitly allow read for nested collections for public menu
+      match /products/{productId} {
+        allow read: if true;
+        allow write: if isSignedIn() && get(/databases/$(database)/documents/shops/$(shopId)).data.ownerId == request.auth.uid;
+      }
+
+      match /catalogs/{catalogId} {
+        allow read: if true;
+        allow write: if isSignedIn() && get(/databases/$(database)/documents/shops/$(shopId)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    // --- Marketing Rules ---
+    function isValidMarketingAsset(data) {
+      return data.keys().hasAll(['shopId', 'type', 'title', 'createdAt']) &&
+             data.shopId is string && data.shopId.size() <= 128 &&
+             data.type is string && data.type.size() <= 100 &&
+             data.title is string && data.title.size() <= 1000 &&
+             data.createdAt is timestamp &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 2000000)) &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 10000)) &&
+             (!('style' in data) || (data.style is string && data.style.size() <= 1000)) &&
+             (!('productIds' in data) || (data.productIds is list && data.productIds.size() <= 100)) &&
+             (!('layout' in data) || (
+               data.layout is map &&
+               data.layout.backgroundColor is string &&
+               data.layout.aspectRatio is string &&
+               data.layout.elements is list &&
+               data.layout.palette is list &&
+               data.layout.elements.size() <= 100
+             ));
+    }
+
+    match /shops/{shopId}/marketing/{assetId} {
+      function isShopOwner() {
+        return get(/databases/$(database)/documents/shops/$(shopId)).data.ownerId == request.auth.uid;
+      }
+
+      allow read: if true; 
+
+      allow create: if isSignedIn() && isShopOwner() &&
+                      isValidMarketingAsset(incoming()) && 
+                      incoming().shopId == shopId &&
+                      incoming().createdAt == request.time;
+
+      allow delete: if isSignedIn() && isShopOwner();
+    }
+  }
+}

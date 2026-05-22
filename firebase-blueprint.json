@@ -1,0 +1,125 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile information",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "photoURL": { "type": "string" }
+      },
+      "required": ["uid", "email"]
+    },
+    "Shop": {
+      "title": "Shop",
+      "description": "Shop information and branding",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "description": { "type": "string" },
+        "instagram": { "type": "string" },
+        "tiktok": { "type": "string" },
+        "whatsapp": { "type": "string" },
+        "website": { "type": "string" },
+        "onlineStore": { "type": "string" },
+        "country": { "type": "string" },
+        "address": { "type": "string" },
+        "logoUrl": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "whatsapp", "ownerId", "country"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Product details",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string" },
+        "name": { "type": "string" },
+        "price": { "type": "number" },
+        "description": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "name", "price"]
+    },
+    "Catalog": {
+      "title": "Catalog",
+      "description": "A collection of products organized in sections",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string" },
+        "name": { "type": "string" },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "title": { "type": "string" },
+              "productIds": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "name", "sections"]
+    },
+    "MarketingAsset": {
+      "title": "Marketing Asset",
+      "description": "Generated promotional materials",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string" },
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "layout": {
+          "type": "object",
+          "properties": {
+            "backgroundColor": { "type": "string" },
+            "backgroundImage": { "type": "string" },
+            "aspectRatio": { "type": "string" },
+            "palette": { "type": "array", "items": { "type": "string" } },
+            "elements": { "type": "array" }
+          }
+        },
+        "style": { "type": "string" },
+        "productIds": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "type"]
+    }
+  },
+  "firestore": {
+    "users": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "shops": {
+      "schema": "Shop",
+      "description": "User created shops"
+    },
+    "shops/{shopId}/products": {
+      "schema": "Product",
+      "description": "Products within a shop"
+    },
+    "shops/{shopId}/catalogs": {
+      "schema": "Catalog",
+      "description": "Catalogs (booklets) generated for a shop"
+    },
+    "shops/{shopId}/marketing": {
+      "schema": "MarketingAsset",
+      "description": "Generated marketing promotional materials"
+    }
+  }
+}

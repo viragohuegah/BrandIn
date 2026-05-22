@@ -1,0 +1,6 @@
+{
+  "name": "BrandIn",
+  "description": "Professional Brand Manager for local shops. Elevate your brand with BrandIn.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
